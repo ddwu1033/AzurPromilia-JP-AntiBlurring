@@ -33,9 +33,10 @@ goto :menu
 $ErrorActionPreference = 'Stop'
 
 $mode = $env:AZUPRO_MODE
+if ($mode -eq 'Install' -or $mode -eq 'Restore') { Write-Host 'Working, please wait...' }
 $scriptRoot = [IO.Path]::GetDirectoryName($env:AZUPRO_BAT)
 $patchDir = Join-Path $scriptRoot 'patch'
-$appDir = if ($env:AZUPRO_APP_DIR) { $env:AZUPRO_APP_DIR } else { Join-Path $env:LOCALAPPDATA 'AzurPromiliaJPAntiBlur' }
+$appDir = if ($env:AZUPRO_APP_DIR) { $env:AZUPRO_APP_DIR } else { $scriptRoot }
 $backupDir = Join-Path $appDir 'backup'
 $configPath = Join-Path $appDir 'config.txt'
 

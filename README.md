@@ -24,7 +24,7 @@
 ```
 
 安装目录自动探测；失败时可手动输入，或设置环境变量 `AZUPRO_GAME_ROOT`。
-首次写入前，原文件备份到 `%LOCALAPPDATA%\AzurPromiliaJPAntiBlur\backup`。
+首次写入前，原文件备份到程序目录下的 `backup\`（与 `patch\` 同级）。安装/还原需要重写约 55 MB 的清单并校验资源包，可能需要几秒到几十秒，请等待窗口提示完成，不要中途关闭。
 
 ## 技术细节
 

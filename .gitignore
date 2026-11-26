@@ -13,3 +13,5 @@ backup/
 *.zip
 *.7z
 *.rar
+# local runtime state
+/config.txt
