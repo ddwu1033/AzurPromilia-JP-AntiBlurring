@@ -1,15 +1,16 @@
 # Azur Promilia JP — 反虚化补丁
 
-非官方资源补丁。通过替换 `default_package` 中的一组子包，关闭相机景深（虚化）效果。
-只修改本地资源包与其清单，不改可执行文件、脚本或网络数据。
+非官方资源补丁。替换 `default_package` 中的一组 sub-bundle，关闭相机的 depth of field（虚化）效果。
+只修改本地资源包与清单，不触及可执行文件、脚本或网络协议。
 
-补丁与特定资源清单绑定：安装器会校验清单 SHA-256 与补丁文件哈希，不匹配即拒绝执行。
+补丁与 `PackageVersion 3219598` 的资源清单绑定：安装器会校验 manifest 的 SHA-256
+与补丁包哈希，不匹配即拒绝执行。
 
 ## 环境
 
 - Windows + 系统自带 Windows PowerShell 5.1
-- 游戏完全退出
-- 目标客户端资源清单与补丁一致（否则安装器报错退出）
+- 游戏已完全退出
+- 日服客户端的资源清单为 `0release_default_package_3219598.bytes`
 
 ## 使用
 
@@ -22,23 +23,75 @@
 [0] 退出
 ```
 
-安装目录自动探测（常见 Yostar 路径与各固定磁盘）；失败时可手动输入，
-或设置环境变量 `AZUPRO_GAME_ROOT`。首次写入前，原文件备份到
-`%LOCALAPPDATA%\AzurPromiliaJPAntiBlur\backup`。
+安装目录自动探测；失败时可手动输入，或设置环境变量 `AZUPRO_GAME_ROOT`。
+首次写入前，原文件备份到 `%LOCALAPPDATA%\AzurPromiliaJPAntiBlur\backup`。
 
-## 原理
+## 技术细节
 
-- `.r` 是若干 UnityFS 子包首尾相接的容器，每个子包自带头部。
-- 资源清单 `0release_default_package_*.bytes` 含两套记录：
-  - **48 字节包记录**：整包大小 + 整包 CRC32；
-  - **56 字节子包记录**：子包大小、CRC32、在 `.r` 内的偏移。
-  改包必须同时重写两者；只改前者会让客户端按旧偏移切包，报
-  `Unable to read header from archive file`。
-- 同名 `.hash` 是清单的 MD5，必须重算。
-- Yostar 启动器的 `manifest.json` 按文件大小做完整性检查；安装器会更新受影响条目
-  的大小并重算 `vc`（`Base64(MD5(字段以 ';' 连接))`），同时清空 `version`/`basis`，
-  使启动器回退到本地清单。
-- 写入采用暂存 + 校验 + 失败回滚。
+### 资源布局
+
+- `StreamingAssets\.res\default_package\*.r`：builtin bundle。
+- `.res\default_package\BundleFiles\*.r`：`DefaultCacheFileSystem` 的下载缓存。
+- 每个 `.r` 是多个 UnityFS archive 首尾相接：offset 0 为签名 `UnityFS\0`，`+8` 为
+  archive version，`+24` 为 big-endian `int64` archive size；下一个 archive 从
+  `offset + size` 开始，直至文件末尾。因此子包在 `.r` 内的偏移等于前面所有 archive
+  size 的累加。
+
+### YooAsset manifest
+
+`0release_default_package_3219598.bytes`（55,588,078 字节）：
+
+- header：magic `OOY\0`、manifest `FileVersion` `2.3.1`、`BuildPipeline`
+  `ScriptableBuildPipeline`、package name `default_package`、`PackageVersion` `3219598`、
+  构建时间。
+- **pack record（48 字节/条）**：
+
+  | offset | type | 含义 |
+  | --- | --- | --- |
+  | +0 | int64 | 整包大小 |
+  | +8 | uint32 | bundle id（客户端使用，补丁不修改） |
+  | +12 | uint32 | 整包 CRC32 |
+  | +16 | 16 B | 本地不参与校验，保持原值 |
+  | +32 | 16 B | 同上 |
+
+- **sub-bundle record（56 字节/条）**：
+
+  | offset | type | 含义 |
+  | --- | --- | --- |
+  | +0 | int64 | 子包大小 |
+  | +8 | uint32 | 子包 CRC32 |
+  | +12 | uint32 | 子包 id |
+  | +16 | uint32 | count（保持原值） |
+  | +20 | uint32 | group id |
+  | +32 | uint32 | 所属 pack id |
+  | +36 | uint32 | 子包在 `.r` 内的偏移 |
+  | +48 | uint32 | 子包 id（重复） |
+  | +52 | uint32 | flags |
+
+- 同名 `.hash`：32 个 ASCII 十六进制字符，内容为 `.bytes` 的 MD5。加载前先校验它，
+  否则 manifest 会被判为损坏。
+- 改动任何子包大小都必须同时重写 pack record 与 sub-bundle table；只改前者会让客户端
+  按旧偏移切片，报 `Unable to read header from archive file`。
+
+### Launcher manifest
+
+`manifest.json` 的 `files[]` 每项为 `{ path, hash, size, vc }`：
+
+- `vc = Base64(MD5(values.join(";")))`；顶层用 `name;version;basis`，条目用 `path;hash;size`。
+- launcher 在启动游戏前只比较 `size`，并且会用 `version`/`basis` 去服务器重新拉取正式
+  清单；本地 `files` 仅在服务器请求失败或 `version`/`basis` 为空时使用。
+- 安装器更新受影响条目的 `size` 并重算 `vc`，同时清空 `version`/`basis`，使 launcher
+  回退到本地清单。
+
+### 安装流程
+
+1. 校验目标 manifest 的 SHA-256 与补丁文件哈希；
+2. 备份原包、manifest、`.hash`、`manifest.json`；
+3. 以原 manifest 副本为底：改写 pack record，并遍历补丁后的 `.r` 重写对应
+   sub-bundle record 的 size / CRC32 / offset；
+4. 重算 `.hash`；
+5. 所有写入先暂存、逐个校验，失败回滚；
+6. 复核最终 manifest 的 SHA-256。
 
 ## 免责声明
 
