@@ -1,0 +1,15 @@
+# OS / editor junk
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# local backup / temporary files
+backup/
+*.bak
+*.new
+*.log
+
+# archives
+*.zip
+*.7z
+*.rar
