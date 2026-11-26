@@ -78,7 +78,7 @@
 `manifest.json` 的 `files[]` 每项为 `{ path, hash, size, vc }`：
 
 - `vc = Base64(MD5(values.join(";")))`；顶层用 `name;version;basis`，条目用 `path;hash;size`。
-- launcher 在启动游戏前只比较 `size`，并且会用 `version`/`basis` 去服务器重新拉取正式
+- launcher 在启动游戏前只比较文件大小，并且会用 `version`/`basis` 去服务器重新拉取正式
   清单；本地 `files` 仅在服务器请求失败或 `version`/`basis` 为空时使用。
 - 安装器更新受影响条目的 `size` 并重算 `vc`，同时清空 `version`/`basis`，使 launcher
   回退到本地清单。
